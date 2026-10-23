@@ -82,26 +82,26 @@ projects/   작업 데이터(프로젝트마다 project.json과 자막 그림·�
 
 ## 화면 (frontend/, FSD)
 
-화면은 Vue 3이고 빌드 없이 `frontend/vendor/vue.esm-browser.prod.js`(3.5.13) 파일 하나를 쓰므로 Node나 빌드 단계가 필요 없습니다. `index.html`의 import map으로 `vue`와 `@/`(= `src/`)를 이름으로 부릅니다. 화면은 받은 JSON으로 그리기만 하고, `/api`를 부를 때는 `shared/api`의 `api()`만 씁니다. 주소의 `#` 뒤가 화면입니다(`#/projects/<단계>`, `#/p/<프로젝트>`, `#/shorts/<상태>/<프로젝트>`, `#/sleep/<상태>`, `#/usage`, `#/schedule`, `#/tools`).
+화면은 Vue 3이고 빌드 없이 받아 둔 파일만 쓰므로 Node나 빌드 단계가 필요 없습니다: `frontend/vendor/vue.esm-browser.prod.js`(3.5.13)와 영상 플레이어 Plyr(3.8.4, MIT. `dist/plyr.min.mjs`를 `plyr.esm.min.js`로, `plyr.css`, 아이콘 `plyr.svg`). `index.html`의 import map으로 `vue`, `plyr`와 `@/`(= `src/`)를 이름으로 부릅니다. 영상은 모두 `shared/ui`의 `VideoPlayer`(배속, 키보드, 큰 재생 단추)로 보이고, Plyr가 바깥 주소(cdn.plyr.io)를 부르지 않게 아이콘과 빈 영상을 이 안에서 정합니다. 화면은 받은 JSON으로 그리기만 하고, `/api`를 부를 때는 `shared/api`의 `api()`만 씁니다. 주소의 `#` 뒤가 화면입니다(`#/projects/<단계>`, `#/p/<프로젝트>`, `#/shorts/<상태>/<프로젝트>`, `#/sleep/<상태>`, `#/usage`, `#/schedule`, `#/tools`).
 
 `frontend/serve.py`(표준 라이브러리)는 `index.html`, `src/`, `vendor/`만 내주고 `/api/...`는 API 서버로 그대로 넘깁니다(영상 넘겨 보기의 Range와 내려받기 이름도 그대로). `--port`(기본 8765, `DUBBER_PORT`), `--api`(기본 http://127.0.0.1:8766, `DUBBER_API`), `--lan`을 받습니다.
 
 코드는 Feature-Sliced Design으로 나눕니다. 층은 `app → pages → widgets → features → entities → shared`이고 아래 층만 가져옵니다. 같은 층의 다른 조각은 가져오지 않으며(entities끼리는 `@x/<조각>.js`로만), 조각은 `index.js`(공개 API)로만 가져옵니다. 조각 안은 `ui/`(화면 조각), `model/`(상태), `api/`(API 부르기), `lib/`(계산), `config/`(이름표)로 나눕니다. 이 규칙은 `python frontend/check_fsd.py`로 검사합니다.
 
-| 층       | 조각                                                                                                          | 역할                                                                                                                 |
-| -------- | ------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| app      | `index.js`, `router`, `ui/App.js`, `ui/NavMenu.js`, `styles`                                                  | 시작, 주소(`#`) 읽기, 화면 틀과 왼쪽 메뉴(단계별 거르기와 숫자), 모양(CSS)                                           |
-| pages    | `project-list`, `work`, `shorts`, `sleep`, `usage`, `tools`, `schedule`                                       | 화면 하나씩. 아래 조각을 늘어놓고 몇 초마다 새로 받는다. 작업 화면의 공용 상태(W)는 `work/model/session.js`가 만든다 |
-| widgets  | `new-project`, `batch-panel`, `library-list`                                                                  | 프로젝트 목록: 새 프로젝트 카드, 자동 진행 카드, 드라이브 영상 목록                                                  |
-|          | `work-video`, `work-timeline`, `work-steps`                                                                   | 프로젝트 작업: 영상, 타임라인(구간 고르기, 잘라내기), 단계 단추와 단계 패널(자막 읽기, 정리와 검수, 음성, 내보내기)  |
-|          | `shorts-list`, `shorts-editor`, `sleep-list`                                                                  | 쇼츠 화면의 영상 목록과 편집, 음성 영상 목록                                                                         |
-|          | `usage-card`, `usage-history`, `tool-card`, `schedule-settings`, `schedule-calendar`                          | 사용량, AI 도구, 스케줄 카드와 달력                                                                                  |
-| features | `drive-import`, `youtube-upload`, `youtube-meta`, `youtube-connect`, `batch-control`                          | 드라이브에서 받기, 유튜브 올리기·설명·연결, 자동 진행 시작·멈추기                                                    |
-|          | `project-settings`, `job-cancel`, `cut-edit`, `caption-area`, `sentence-edit`, `voice-settings`               | 프로젝트 설정, 작업 중단, 잘라내기, 자막 영역, 문장 고치기, 목소리와 속도                                            |
-|          | `short-edit`, `shorts-create`, `sleep-render`, `sleep-upload`                                                 | 쇼츠 고치기·만들기, 음성 영상 만들기·올리기                                                                          |
-|          | `usage-check`, `tool-setup`, `tool-connection`, `schedule-edit`                                               | 사용량 묻기, AI 도구 설정과 연결, 스케줄 바꾸기                                                                      |
-| entities | `project`, `sentence`, `library`, `batch`, `shorts`, `sleep-video`, `youtube`, `ai-tool`, `usage`, `schedule` | 업무 대상마다 이름표, 단계 계산, 읽기 API, 목록 상태, 작은 화면 조각(진행 막대 등)                                   |
-| shared   | `api`, `lib`, `router`, `ui`                                                                                  | API 부르기, 글 형식과 되풀이 부르기, 지금 화면 상태와 화면 옮기기, 업무를 모르는 화면 조각(창 틀, 진행 줄)           |
+| 층       | 조각                                                                                                          | 역할                                                                                                                      |
+| -------- | ------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| app      | `index.js`, `router`, `ui/App.js`, `ui/NavMenu.js`, `styles`                                                  | 시작, 주소(`#`) 읽기, 화면 틀과 왼쪽 메뉴(단계별 거르기와 숫자), 모양(CSS)                                                |
+| pages    | `project-list`, `work`, `shorts`, `sleep`, `usage`, `tools`, `schedule`                                       | 화면 하나씩. 아래 조각을 늘어놓고 몇 초마다 새로 받는다. 작업 화면의 공용 상태(W)는 `work/model/session.js`가 만든다      |
+| widgets  | `new-project`, `batch-panel`, `library-list`                                                                  | 프로젝트 목록: 새 프로젝트 카드, 자동 진행 카드, 드라이브 영상 목록                                                       |
+|          | `work-video`, `work-timeline`, `work-steps`                                                                   | 프로젝트 작업: 영상, 타임라인(구간 고르기, 잘라내기), 단계 단추와 단계 패널(자막 읽기, 정리와 검수, 음성, 내보내기)       |
+|          | `shorts-list`, `shorts-editor`, `sleep-list`                                                                  | 쇼츠 화면의 영상 목록과 편집, 음성 영상 목록                                                                              |
+|          | `usage-card`, `usage-history`, `tool-card`, `schedule-settings`, `schedule-calendar`                          | 사용량, AI 도구, 스케줄 카드와 달력                                                                                       |
+| features | `drive-import`, `youtube-upload`, `youtube-meta`, `youtube-connect`, `batch-control`                          | 드라이브에서 받기, 유튜브 올리기·설명·연결, 자동 진행 시작·멈추기                                                         |
+|          | `project-settings`, `job-cancel`, `cut-edit`, `caption-area`, `sentence-edit`, `voice-settings`               | 프로젝트 설정, 작업 중단, 잘라내기, 자막 영역, 문장 고치기, 목소리와 속도                                                 |
+|          | `short-edit`, `shorts-create`, `sleep-render`, `sleep-upload`                                                 | 쇼츠 고치기·만들기, 음성 영상 만들기·올리기                                                                               |
+|          | `usage-check`, `tool-setup`, `tool-connection`, `schedule-edit`                                               | 사용량 묻기, AI 도구 설정과 연결, 스케줄 바꾸기                                                                           |
+| entities | `project`, `sentence`, `library`, `batch`, `shorts`, `sleep-video`, `youtube`, `ai-tool`, `usage`, `schedule` | 업무 대상마다 이름표, 단계 계산, 읽기 API, 목록 상태, 작은 화면 조각(진행 막대 등)                                        |
+| shared   | `api`, `lib`, `router`, `ui`                                                                                  | API 부르기, 글 형식과 되풀이 부르기, 지금 화면 상태와 화면 옮기기, 업무를 모르는 화면 조각(창 틀, 진행 줄, 영상 플레이어) |
 
 코드 모양은 Prettier로 맞춥니다. 개발할 때만 Node가 필요하며, 저장소 루트에서 `npm install` 한 번 뒤 `npm run format`(고치기) 또는 `npm run format:check`(검사만)를 실행합니다.
 

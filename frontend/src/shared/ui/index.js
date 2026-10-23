@@ -2,3 +2,4 @@
 export { default as ModalCard } from "./ModalCard.js";
 export { default as TaskProgress } from "./TaskProgress.js";
 export { default as EditField } from "./EditField.js";
+export { default as VideoPlayer } from "./VideoPlayer.js";

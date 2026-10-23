@@ -7,6 +7,7 @@ import sys
 
 LAYERS = ["shared", "entities", "features", "widgets", "pages", "app"]  # 아래 -> 위
 SLICED = {"entities", "features", "widgets", "pages"}
+VENDOR = {"vue", "plyr"}  # index.html의 import map이 vendor/로 잇는 받아 둔 라이브러리
 IMPORT = re.compile(r"""(?:import|export)\s[^'"]*?from\s*["']([^"']+)["']|import\(\s*["']([^"']+)["']\s*\)""")
 
 
@@ -32,7 +33,7 @@ def main(root):
             text = open(path, encoding="utf-8").read()
             for m in IMPORT.finditer(text):
                 spec = m.group(1) or m.group(2)
-                if spec == "vue":
+                if spec in VENDOR:
                     continue
                 if spec.startswith("@/"):
                     target = spec[2:]

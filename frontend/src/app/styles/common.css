@@ -161,3 +161,12 @@ kbd {
   height: 100%;
   background: var(--accent);
 }
+/* 영상 플레이어(shared/ui의 VideoPlayer, Plyr): 앱 색과 둥근 모서리. 배속 메뉴가 영상 밖으로 나와도 잘리지 않게 */
+.player {
+  --plyr-color-main: var(--accent);
+  width: 100%;
+}
+.player .plyr {
+  border-radius: 8px;
+  overflow: visible;
+}
