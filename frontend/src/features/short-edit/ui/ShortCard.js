@@ -3,16 +3,18 @@
 // 요청은 act(부르는 함수)로 넘기고, 받은 쇼츠 상태는 넘긴 쪽(shorts-editor)이 반영한다
 import { computed, reactive, ref, watch } from "vue";
 import { fmt } from "@/shared/lib/index.js";
+import { VideoPlayer } from "@/shared/ui/index.js";
 import { shortsPath, previewVersion, marks } from "@/entities/shorts/index.js";
 import { youtubeConnected } from "@/entities/youtube/index.js";
 import { postShort, deleteShort } from "../api/short.js";
 
 export default {
+  components: { VideoPlayer },
   props: ["it", "sentences", "pid"],
   emits: ["act"],
   setup(props, { emit }) {
     const root = ref(null),
-      video = ref(null),
+      player = ref(null),
       pt = ref(null);
     const title = reactive({ 0: "", 1: "" }),
       xpos = ref(50);
@@ -120,9 +122,10 @@ export default {
     function seek(s) {
       if (it.value.invalid) return;
       const at = Math.max(0, s.t - it.value.at + Math.min(1, s.d / 2));
-      if (video.value) {
-        video.value.currentTime = at;
-        video.value.play().catch(() => {});
+      const v = player.value && player.value.video;
+      if (v) {
+        v.currentTime = at;
+        v.play().catch(() => {});
       } else pt.value = at;
     }
     function del() {
@@ -136,7 +139,7 @@ export default {
     }
     return {
       root,
-      video,
+      player,
       title,
       xpos,
       it,
@@ -165,7 +168,7 @@ export default {
   },
   template: `<div class="shcard" ref="root">
     <div class="shvid">
-      <video v-if="mode==='video'" ref="video" controls preload="metadata" playsinline :src="videoSrc"></video>
+      <VideoPlayer v-if="mode==='video'" ref="player" compact preload="metadata" playsinline :src="videoSrc" />
       <div v-else-if="mode==='none'" style="padding:12px">{{it.invalid}}</div>
       <div v-else style="position:relative;width:100%;height:100%"><div class="shwait">미리 보기를 그리는 중…</div><img :key="imgSrc" class="shimg" alt="" :src="imgSrc" @error="$event.target.style.display='none'"></div>
     </div>
