@@ -41,11 +41,6 @@
   min-width: 0;
   overflow: auto;
 }
-.wleft video {
-  width: 100%;
-  background: #000;
-  border-radius: 8px;
-}
 .wright {
   padding: 12px 12px 12px 0;
   overflow: auto;
