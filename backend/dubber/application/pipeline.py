@@ -5,9 +5,11 @@ import os
 import posixpath
 import traceback
 
+from ..domain import captions as caprules
 from ..domain import outputs, placement
 
 MAX_RESUME = 3  # 같은 단계를 연달아 다시 시작하는 최대 횟수(서버를 죽이는 작업이 무한히 반복되지 않게)
+SCAN_SHARE = 0.7  # 자막 찾기 진행률에서 자막 바뀜 찾기가 차지하는 몫(나머지는 성경 구절 상자 찾기)
 
 
 class PipelineService:
@@ -138,11 +140,15 @@ class PipelineService:
         cancel = lambda: job.cancelled  # noqa
         ws = self.projects.workspace(p.id)
         if kind == "scan":
+            label = ["자막이 바뀌는 순간을 찾는 중"]
+
+            def status(m):
+                label[0] = job.msg = m
+
             def prog(r):
                 job.progress = r * 0.98
-                job.msg = f"자막이 바뀌는 순간을 찾는 중 ({int(r * 100)}%)"
-            n = self.scan_captions(p, lock, prog, cancel, auto_roi=params.get("auto_roi"),
-                                   status=lambda m: setattr(job, "msg", m))
+                job.msg = f"{label[0]} ({int(r * 100)}%)"
+            n = self.scan_captions(p, lock, prog, cancel, auto_roi=params.get("auto_roi"), status=status)
             if job.cancelled:
                 return {"captions": n}
             # 자막 바뀜 찾기가 끝나면 AI 읽기로 바로 이어 간다(브라우저를 닫아도 이어진다)
@@ -150,15 +156,13 @@ class PipelineService:
             self._mark_step(p, lock, "read", {})
             return self.run(p, lock, "read", job, {})
         if kind == "read":
-            s = p.settings
-            total = (len(p.data["captions"]) + s["per_strip"] - 1) // max(s["per_strip"], 1)
-            tidy_on = s.get("ai_tidy")
+            tidy_on = p.settings.get("ai_tidy")
             share = 0.85 if tidy_on else 1.0
 
             def prog(d, n):
                 job.progress = share * d / max(n, 1)
                 job.msg = f"AI가 자막 그림을 읽는 중 ({d}/{n} 묶음)"
-            job.msg = f"AI가 자막 그림을 읽는 중 (0/{total} 묶음)"
+            job.msg = "AI가 자막 그림을 읽는 중"
             self.read_captions(p, lock, prog, cancel)
             if job.cancelled:
                 return None
@@ -207,7 +211,8 @@ class PipelineService:
         raise ValueError(kind)
 
     def scan_captions(self, p, lock, progress=None, cancel=None, auto_roi=False, status=None):
-        """자막이 바뀌는 순간을 찾아 자막 한 장마다 그림과 시간을 기록한다(외부 전송 없음). progress(0~1)."""
+        """자막이 바뀌는 순간을 찾아 자막 한 장마다 그림과 시간을 기록한다(외부 전송 없음). progress(0~1).
+        자막이 없는 구간에 성경 구절 상자만 떠 있으면(설교자가 구절을 읽는 동안) 그 구절도 자막으로 넣는다."""
         ws = self.projects.workspace(p.id)
         if auto_roi or not p.data.get("roi"):
             status and status("자막 영역을 찾는 중")
@@ -220,7 +225,14 @@ class PipelineService:
         for f in os.listdir(crops):
             os.remove(os.path.join(crops, f))
         segs = self.video.scan(p.data["video"], p.data["roi"], crops,
-                               progress=lambda t: progress and progress(t / dur), cancel=cancel)
+                               progress=lambda t: progress and progress(SCAN_SHARE * t / dur), cancel=cancel)
+        if not (cancel and cancel()):
+            status and status("성경 구절 상자를 찾는 중")
+            spans = caprules.gaps(segs, dur, caprules.VERSE_MIN_GAP)
+            verses = self.video.find_verses(
+                p.data["video"], p.data["roi"], p.data["info"], spans, crops, cancel=cancel,
+                progress=lambda r: progress and progress(SCAN_SHARE + (1 - SCAN_SHARE) * r))
+            segs = sorted(segs + verses, key=lambda s: s["start"])
         with lock:
             n = p.set_captions(segs)
             self.projects.save(p)
@@ -230,9 +242,11 @@ class PipelineService:
         """자막 그림을 AI에 읽힌다. 읽은 묶음은 캐시되어 중단 후 이어서 할 수 있다. progress(끝낸 묶음, 묶음 수)."""
         s = p.settings
         ws = self.projects.workspace(p.id)
-        paths = [ws.path("crops", c["crop"]) for c in p.data["captions"]]
+        caps = p.data["captions"]
+        paths = [ws.path("crops", c["crop"]) for c in caps]
         texts = self.reader.read_all(p.id, ws, paths, tool=s["tool"], workers=s["workers"], per_strip=s["per_strip"],
-                                     progress=progress, cancel=cancel)
+                                     progress=progress, cancel=cancel,
+                                     verse=[i for i, c in enumerate(caps) if c.get("verse")])
         with lock:
             p.set_caption_texts(texts)
             self.projects.save(p)

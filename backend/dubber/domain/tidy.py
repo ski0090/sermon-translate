@@ -44,15 +44,16 @@ def groups_of(arr, n):
 
 def by_rule(runs):
     return [{"caps": m["caps"], "raw": m["raw"]} for m in sentences.merge(
-        [{"id": i, "start": 0, "end": 0, "text": r["text"]} for r in runs for i in r["ids"]])]
+        [{"id": i, "start": 0, "end": 0, "text": r["text"], "verse": r["verse"]} for r in runs for i in r["ids"]])]
 
 
 def tidy_groups(runs, groups, arr):
-    """AI 결과를 문장으로 바꾼다. 자막 수가 넘치거나 원문과 너무 다른 문장은 원문을 쓰고 확인 필요로 표시한다."""
+    """AI 결과를 문장으로 바꾼다. 자막 수가 넘치거나 원문과 너무 다른 문장은 원문을 쓰고 확인 필요로 표시한다.
+    성경 구절 상자를 다른 자막과 묶은 문장은 규칙으로 다시 나눈다(구절은 혼자 한 문장)."""
     out = []
     for g, a in zip(groups, arr):
         rs = [runs[c - 1] for c in g]
-        if len(rs) > sentences.MAX_UNITS:
+        if len(rs) > sentences.MAX_UNITS or (len(rs) > 1 and any(r["verse"] for r in rs)):
             out += by_rule(rs)
             continue
         raw = " ".join(r["text"] for r in rs)

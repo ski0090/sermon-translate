@@ -13,6 +13,10 @@ class VideoAnalyzer(Protocol):
         """자막이 바뀌는 순간을 찾아 자막 한 장마다 그림을 out_dir에 남긴다. [{start, end, crop, yellow}]
         progress(지금 시각 초)."""
 
+    def find_verses(self, video, roi, info, spans, out_dir, progress=None, cancel=None) -> list:
+        """자막이 없는 구간(spans: [{start, end}])에서 성경 구절 상자만 떠 있는 곳을 찾아 구절 한 장마다 그림을
+        out_dir에 남긴다. [{start, end, crop, yellow, verse: True}]. progress(0~1)."""
+
     def frame(self, video, t, roi=None) -> bytes:
         """t초 장면(JPEG). roi를 주면 빨간 상자로 표시한다."""
 

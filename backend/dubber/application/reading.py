@@ -1,6 +1,6 @@
 """자막 읽기와 문장 정리 유스케이스: AI 도구로 자막 그림 묶음을 읽고, 자막을 문장으로 정리한다.
-자막 그림을 20~30장씩 세로로 이어 붙인 한 장을 보내 번호별로 보이는 글자만 적게 한다. 읽은 묶음은 캐시해서
-중단하거나 한도에 걸린 뒤 이어서 읽는다."""
+자막 그림을 20~30장씩 세로로 이어 붙인 한 장을 보내 번호별로 보이는 글자만 적게 한다. 성경 구절 상자 그림은 따로
+묶어 구절 본문만 적게 한다. 읽은 묶음은 캐시해서 중단하거나 한도에 걸린 뒤 이어서 읽는다."""
 import json
 import os
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -20,8 +20,18 @@ READ_PROMPT = (
     "다른 말 없이 JSON 배열만 출력하세요. 형식: [{{\"n\":1,\"text\":\"...\"}}, ...] 항목은 정확히 {n}개여야 합니다."
 )
 
+VERSE_PROMPT = (
+    "{path} 파일을 Read 도구로 열어 보세요. 설교 영상 화면 아래쪽을 {n}장 세로로 이어 붙인 그림이고, "
+    "왼쪽 흰 상자에 1부터 {n}까지 번호가 있으며 빨간 선이 칸 사이의 경계입니다.\n"
+    "각 번호마다 그 칸에 성경 구절 상자(검은 띠에 '요한3서 1:2' 같은 장절, 그 아래에 구절 본문)가 있으면 본문만 "
+    "보이는 그대로 적으세요. 장절은 적지 마세요. 맞춤법이나 띄어쓰기를 고치지 말고, 줄바꿈은 공백 하나로 바꾸세요. "
+    "성경 구절 상자가 아니면(찬양 가사, 노래 제목, 장소 이름, 저작권 문구 등) 빈 문자열로 두세요.\n"
+    "다른 말 없이 JSON 배열만 출력하세요. 형식: [{{\"n\":1,\"text\":\"...\"}}, ...] 항목은 정확히 {n}개여야 합니다."
+)
+
 TIDY_PROMPT = (
-    "아래는 설교 영상의 한국어 자막을 그림에서 읽은 목록입니다. 항목 하나가 화면에 한 번 보인 자막이고 c는 자막 번호입니다.\n"
+    "아래는 설교 영상의 한국어 자막을 그림에서 읽은 목록입니다. 항목 하나가 화면에 한 번 보인 자막이고 c는 자막 번호입니다. "
+    "v가 있는 항목은 설교자가 읽는 동안 화면에 띄운 성경 구절이니 다른 자막과 묶지 말고 혼자 한 문장으로 두세요.\n"
     "1. 이어지는 자막을 묶어 문장으로 만드세요. 한 문장은 자막 1~{units}개입니다. 모든 번호를 순서대로 한 번씩만 쓰세요.\n"
     "2. text: 묶은 자막을 공백으로 이은 글에서 그림을 읽다 생긴 오류만 고치세요. 허용: 잘못 읽힌 글자, 빠지거나 겹친 글자, "
     "띄어쓰기, 문장 부호. 금지: 말을 바꾸거나 다듬기, 단어 더하기나 빼기, 어미 바꾸기. 확신이 없으면 그대로 두세요.\n"
@@ -41,9 +51,10 @@ class CaptionReader:
         self.strips = strips  # ports.StripImages
         self.store = store    # ports.StateStore: 읽은 묶음 캐시(<프로젝트>/strips/<해시>.json)
 
-    def read_strip(self, pid, ws, crop_paths, tool="claude"):
-        """자막 그림 묶음 하나를 읽어 글자 목록을 돌려준다. 개수가 맞지 않으면 반으로 나눠 다시 읽는다."""
-        key = self.strips.fingerprint(crop_paths)
+    def read_strip(self, pid, ws, crop_paths, tool="claude", verse=False):
+        """자막 그림 묶음 하나를 읽어 글자 목록을 돌려준다. 개수가 맞지 않으면 반으로 나눠 다시 읽는다.
+        verse: 성경 구절 상자 묶음(구절 본문만 읽고, 구절 상자가 아니면 빈 글)."""
+        key = ("v" if verse else "") + self.strips.fingerprint(crop_paths)
         cache = f"{pid}/strips/{key}.json"
         hit = self.store.read(cache)
         if hit is not None:
@@ -51,10 +62,11 @@ class CaptionReader:
         strips_dir = ws.ensure("strips")
         strip = self.strips.build(crop_paths, os.path.join(strips_dir, key + ".jpg"))
         n = len(crop_paths)
+        prompt = VERSE_PROMPT if verse else READ_PROMPT
         texts = None
         for attempt in range(2):
             try:
-                out = self.ai.run(READ_PROMPT.format(path=os.path.abspath(strip).replace("\\", "/"), n=n), tool,
+                out = self.ai.run(prompt.format(path=os.path.abspath(strip).replace("\\", "/"), n=n), tool,
                                   image=os.path.abspath(strip), cwd=strips_dir)
                 texts = tidy.strip_texts(tidy.parse_json_array(out), n)
                 if texts is not None:
@@ -69,24 +81,31 @@ class CaptionReader:
                 texts = [""] * n
             else:
                 half = n // 2
-                texts = self.read_strip(pid, ws, crop_paths[:half], tool) + \
-                    self.read_strip(pid, ws, crop_paths[half:], tool)
+                texts = self.read_strip(pid, ws, crop_paths[:half], tool, verse) + \
+                    self.read_strip(pid, ws, crop_paths[half:], tool, verse)
         self.store.write(cache, texts)
         return texts
 
     def read_all(self, pid, ws, crop_paths, tool="claude", workers=4, per_strip=PER_STRIP, progress=None,
-                 cancel=None):
-        """모든 자막 그림을 읽는다. 결과는 crop_paths와 같은 길이의 글자 목록."""
+                 cancel=None, verse=()):
+        """모든 자막 그림을 읽는다. verse는 성경 구절 상자 그림의 자리(crop_paths의 번호)로, 따로 묶어 읽힌다.
+        결과는 crop_paths와 같은 길이의 글자 목록. progress(끝낸 묶음, 묶음 수)는 시작할 때도 부른다."""
         ws.ensure("strips")
-        groups = [list(range(i, min(i + per_strip, len(crop_paths)))) for i in range(0, len(crop_paths), per_strip)]
+        verse = set(verse)
+        groups = []
+        for v in (False, True):
+            idx = [i for i in range(len(crop_paths)) if (i in verse) == v]
+            groups += [(idx[k:k + per_strip], v) for k in range(0, len(idx), per_strip)]
         texts = [None] * len(crop_paths)
         done = 0
+        if progress:
+            progress(0, len(groups))
         with ThreadPoolExecutor(max_workers=workers) as ex:
             futs = {}
-            for g in groups:
+            for g, v in groups:
                 if cancel and cancel():
                     break
-                futs[ex.submit(self.read_strip, pid, ws, [crop_paths[i] for i in g], tool)] = g
+                futs[ex.submit(self.read_strip, pid, ws, [crop_paths[i] for i in g], tool, v)] = g
             for fut in as_completed(futs):
                 g = futs[fut]
                 try:
@@ -113,7 +132,8 @@ class CaptionReader:
         오해하지 않게). 번호가 빠지거나 순서가 틀리면 None."""
         keep = f"\n   다음 단어는 reading에서도 그대로 두세요(프로그램이 따로 바꿉니다): {', '.join(keep)}" if keep else ""
         prompt = TIDY_PROMPT.format(units=sentences.MAX_UNITS, keep=keep) + json.dumps(
-            [{"c": k, "t": r["text"]} for k, r in enumerate(runs, 1)], ensure_ascii=False)
+            [{"c": k, "t": r["text"], **({"v": 1} if r["verse"] else {})} for k, r in enumerate(runs, 1)],
+            ensure_ascii=False)
         for _ in range(2):
             try:
                 arr = tidy.parse_json_array(self.ai.run(prompt, tool, timeout=TIDY_TIMEOUT))

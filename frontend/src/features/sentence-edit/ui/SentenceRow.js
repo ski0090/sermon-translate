@@ -27,6 +27,7 @@ export default {
       () => props.s.reading_auto || props.s.text.replace(/["'“”‘’]/g, ""),
     );
     const cap = (cid) => W.d.captions[cid];
+    const verse = computed(() => props.s.caps.some((cid) => cap(cid).verse));
     // 고친 뒤에는 실패해도 프로젝트를 다시 받는다
     async function run(call) {
       try {
@@ -44,6 +45,7 @@ export default {
       diff,
       preview,
       cap,
+      verse,
       fmt,
       save: (body) => run(() => saveSentence(W.pid, sid(), body)),
       split: (cid) => run(() => splitSentence(W.pid, sid(), +cid)),
@@ -70,6 +72,7 @@ export default {
     </div>
     <div>
       <div class="row" style="margin:0 0 4px"><span class="time">{{fmt(s.start)}} – {{fmt(s.end)}}</span>
+        <span v-if="verse" class="badge">성경 구절</span>
         <span v-if="s.check" class="badge warn">확인 필요</span>
         <span v-if="isEdited" class="badge">자동 수정됨</span>
         <span v-if="pl&&pl.fixed_overflow" class="badge bad">고정 지점 초과</span><span v-else-if="pl&&pl.overflow" class="badge warn">길이 초과</span>

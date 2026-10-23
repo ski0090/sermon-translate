@@ -8,8 +8,13 @@ export default {
   setup() {
     const W = useWork(),
       d = computed(() => W.d);
-    const n = computed(() => d.value.captions.length),
-      empty = computed(() => d.value.captions.filter((c) => !c.text).length);
+    // 성경 구절 상자(verse)는 자막과 따로 센다. 글이 비어 있으면 AI가 구절이 아니라고 본 것이다
+    const caps = computed(() => d.value.captions.filter((c) => !c.verse)),
+      n = computed(() => caps.value.length),
+      empty = computed(() => caps.value.filter((c) => !c.text).length),
+      verses = computed(
+        () => d.value.captions.filter((c) => c.verse && c.text).length,
+      );
     const running = computed(() => !!(d.value.job && d.value.job.running));
     function scan() {
       if (
@@ -21,7 +26,7 @@ export default {
         return;
       W.startJob("scan", { auto_roi: !d.value.roi });
     }
-    return { W, d, n, empty, running, scan };
+    return { W, d, n, empty, verses, running, scan };
   },
   template: `<div>
     <h2>자막 읽기</h2>
@@ -31,7 +36,7 @@ export default {
       <span class="muted">{{n?"자막 "+n+"장 읽음 · 글이 비어 있는 자막 "+empty+"장":"영상 전체를 훑고 AI 읽기까지 이어서 진행합니다."}}</span>
     </div>
     <template v-if="n">
-      <div class="row"><span class="stat">자막 없음 구간 {{d.ranges.gaps.length}}개</span><span class="stat">찬양 후보 구간 {{d.ranges.lyrics.length}}개</span><span class="stat">잘라내기 {{d.cuts.length}}개</span><span class="muted">아래 타임라인에서 확인하고 잘라낼 구간을 정하세요.</span></div>
+      <div class="row"><span class="stat">자막 없음 구간 {{d.ranges.gaps.length}}개</span><span class="stat">찬양 후보 구간 {{d.ranges.lyrics.length}}개</span><span class="stat">성경 구절 {{verses}}장</span><span class="stat">잘라내기 {{d.cuts.length}}개</span><span class="muted">아래 타임라인에서 확인하고 잘라낼 구간을 정하세요.</span></div>
       <div class="row" style="margin-bottom:12px"><button class="primary" :disabled="!d.sentences.length" @click="W.go('review')">정리와 검수로</button></div>
     </template>
     <CaptionAreaEditor/>

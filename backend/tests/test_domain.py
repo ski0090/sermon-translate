@@ -87,6 +87,22 @@ class ProjectTest(unittest.TestCase):
         self.assertEqual(p.settings["voice"], "M1")
         self.assertNotIn("unknown", p.settings)
 
+    def test_verse_captions(self):
+        """성경 구절 상자는 혼자 한 문장이 되고, 비어 있으면(구절이 아님) 읽지 못한 자막이나 자막 없음 구간을 바꾸지 않는다."""
+        segs = [{"start": 0.0, "end": 2.0}, {"start": 3.0, "end": 9.0, "verse": True},
+                {"start": 9.0, "end": 12.0, "verse": True}, {"start": 12.0, "end": 14.0},
+                {"start": 30.0, "end": 34.0, "verse": True}, {"start": 50.0, "end": 52.0}]
+        p = Project("p", {"name": "p", "info": {"duration": 60.0}, "cuts": [], "captions": [], "sentences": [],
+                         "next_id": 1, "settings": {"min_gap": 10}})
+        p.set_captions([dict(s, crop="", yellow=0.0) for s in segs])
+        p.set_caption_texts(["저는 이 말씀을", "사랑하는 자여 네가 강건하기를", "사랑하는 자여 네가 강건하기를",
+                             "읽을 때마다 생각했습니다", "", "아멘"])
+        self.assertEqual([c["check"] for c in p.data["captions"]], [False] * 6)
+        self.assertEqual(p.unread_ratio(), 0)
+        self.assertEqual(p.data["ranges"]["gaps"], [{"start": 14.0, "end": 50.0}])
+        p.build_sentences()
+        self.assertEqual([s["caps"] for s in p.data["sentences"]], [[0], [1, 2], [3], [5]])
+
 
 class ShortsTest(unittest.TestCase):
     TL = [{"id": 1, "text": "가", "t": 0.0, "d": 10.0}, {"id": 2, "text": "나 다", "t": 10.0, "d": 20.0},

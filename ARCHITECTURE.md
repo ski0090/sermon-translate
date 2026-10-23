@@ -6,7 +6,7 @@
 ## 처리 흐름
 
 1. 영상 불러오기: 구글 드라이브(rclone)에서 영상을 고르면 PC로 내려받아 프로젝트가 만들어집니다.
-2. 자막 읽기: 자막 영역의 그림이 바뀌는 순간을 PC 안에서 찾고(ffmpeg + numpy), 자막 그림을 25장씩 이어 붙여 AI 명령줄 도구(claude)에 읽힙니다. 영상 자체는 외부로 보내지 않습니다.
+2. 자막 읽기: 자막 영역의 그림이 바뀌는 순간을 PC 안에서 찾고(ffmpeg + numpy), 자막 그림을 25장씩 이어 붙여 AI 명령줄 도구(claude)에 읽힙니다. 자막이 없는 구간에 성경 구절 상자만 떠 있으면 그 구절도 찾아 본문을 자막으로 읽힙니다. 영상 자체는 외부로 보내지 않습니다.
 3. 정리와 검수: AI가 자막을 문장으로 묶고 글자를 고치고 읽는 글과 확인 필요를 붙입니다. 시간은 자막 번호로만 정하므로 AI가 틀려도 싱크는 깨지지 않습니다. 자막 그림과 읽은 글을 나란히 보며 고치고, 잘라낼 구간(찬양, 제목 화면 등)을 타임라인에서 지정합니다.
 4. 음성: Supertonic(CPU, ONNX)으로 문장마다 한국어 음성을 만듭니다. 목소리 F1~F5, M1~M5.
 5. 내보내기: 잘라내기 구간을 뺀 영상에 음성을 입힙니다. 영상(mp4), 오디오(mp3), 자막(srt), 텍스트(txt). 만든 파일은 구글 드라이브에 올립니다.
@@ -72,7 +72,7 @@ projects/   작업 데이터(프로젝트마다 project.json과 자막 그림·�
 | adapters/inbound  | `http/server.py`, `http/api.py`                     | 표준 라이브러리 HTTP 서버(경로표, 파일 이어 받기), `/api` 경로를 유스케이스에 잇기                         |
 |                   | `cli.py`                                            | 명령줄 단계 실행                                                                                           |
 | adapters/outbound | `project_files.py`, `json_store.py`                 | project.json 저장소, 상태 JSON 파일                                                                        |
-|                   | `ffmpeg_video.py`                                   | 영상 정보, 자막 영역 자동 감지, 자막 바뀜 감지(ffmpeg + numpy), 장면 그림                                  |
+|                   | `ffmpeg_video.py`                                   | 영상 정보, 자막 영역 자동 감지, 자막 바뀜 감지(ffmpeg + numpy), 성경 구절 상자 찾기, 장면 그림             |
 |                   | `ffmpeg_dub.py`, `wav.py`                           | 더빙 트랙, 영상·오디오·자막 내보내기                                                                       |
 |                   | `ffmpeg_shorts.py`, `ffmpeg_sleep.py`               | 쇼츠 세로 영상(흐린 배경 + 자막 띠 위 영상 + ASS 자막)과 미리 보기, 자면서 듣는 설교 영상(이퀄라이저)      |
 |                   | `ai_cli.py`, `strip_images.py`, `cli_tool_probe.py` | claude·codex·agy 부르기(사용량·호출 기록), 자막 그림 묶음, 도구 설치·로그인·모델 알아보기                  |

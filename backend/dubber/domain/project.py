@@ -27,7 +27,7 @@ def new_data(name, video, info, extra=None):
 
 def summary(pid, data, updated):
     """프로젝트 목록 한 줄(진행 숫자)."""
-    caps = data.get("captions", [])
+    caps = [c for c in data.get("captions", []) if not c.get("verse")]
     sents = data.get("sentences", [])
     return {"dir": pid, "name": data.get("name", pid), "video": data.get("video"), "step": data.get("step"),
             "updated": updated, "duration": data.get("info", {}).get("duration"),
@@ -85,18 +85,22 @@ class Project:
         return len(segs)
 
     def update_ranges(self):
+        """자막 없음 구간과 찬양 후보. 성경 구절 상자는 읽은 글이 있을 때만 자막으로 센다(구절이 아니면 AI가 비워 둔다)."""
         d = self.data
-        d["ranges"] = {"gaps": caprules.gaps(d["captions"], d["info"]["duration"], d["settings"]["min_gap"]),
-                       "lyrics": caprules.lyric_ranges(d["captions"])}
+        caps = d["captions"]
+        d["ranges"] = {"gaps": caprules.gaps([c for c in caps if not c.get("verse") or c.get("text")],
+                                             d["info"]["duration"], d["settings"]["min_gap"]),
+                       "lyrics": caprules.lyric_ranges([c for c in caps if not c.get("verse")])}
 
     def set_caption_texts(self, texts):
-        """AI가 읽은 글을 자막에 넣는다. 못 읽은 자막은 확인 필요로 둔다."""
+        """AI가 읽은 글을 자막에 넣는다. 못 읽은 자막은 확인 필요로 둔다(성경 구절 상자는 비어 있으면 구절이 아닌 것)."""
         for c, t in zip(self.data["captions"], texts):
             c["text"] = t
-            c["check"] = (t == "")
+            c["check"] = (t == "") and not c.get("verse")
+        self.update_ranges()
 
     def unread_ratio(self):
-        caps = self.data["captions"]
+        caps = [c for c in self.data["captions"] if not c.get("verse")]
         return sum(1 for c in caps if not (c.get("text") or "").strip()) / max(len(caps), 1)
 
     # ---------- 문장 정리 ----------

@@ -61,7 +61,7 @@ def _same(a, b):
 def collapse(captions):
     """같은 글이 이어진 자막(장면만 바뀌어 여러 장으로 잡힌 것)을 하나로 묶는다. 글이 없는 자막은 뺀다.
     같은 자막이 나뉘어 AI가 조금 다르게 읽은 경우도, 두 자막이 시간상 바로 이어 붙어 있으면 하나로 본다.
-    반환: [{"ids": [id..], "text"}]"""
+    성경 구절 상자(verse)와 자막은 묶지 않는다. 반환: [{"ids": [id..], "text", "verse"}]"""
     # ponytail: 설교자가 같은 말을 연달아 두 번 한 자막("아멘" "아멘")도 한 번만 읽힌다. 문제가 되면 사이 간격으로 가른다.
     out = []
     last_end = None
@@ -69,28 +69,32 @@ def collapse(captions):
         t = clean(c.get("text", ""))
         if not t:
             continue
+        verse = bool(c.get("verse"))
         touching = last_end is not None and c.get("start") is not None and c["start"] - last_end <= TOUCH
-        if out and (out[-1]["text"] == t or (touching and _same(out[-1]["text"], t))):
+        if out and out[-1]["verse"] == verse and (out[-1]["text"] == t or (touching and _same(out[-1]["text"], t))):
             out[-1]["ids"].append(c["id"])
         else:
-            out.append({"ids": [c["id"]], "text": t})
+            out.append({"ids": [c["id"]], "text": t, "verse": verse})
         last_end = c.get("end")
     return out
 
 
 def merge(captions):
-    """자막 목록(dict: id, start, end, text)을 문장 목록으로 합친다.
+    """자막 목록(dict: id, start, end, text)을 문장 목록으로 합친다. 성경 구절 상자(verse)는 혼자 한 문장이 된다.
     반환: [{"caps": [id..], "start", "end", "raw"}]"""
     by_id = {c["id"]: c for c in captions}
     out = []
     cur = None
     for r in collapse(captions):
+        if r["verse"] and cur:
+            out.append(cur)
+            cur = None
         if cur is None:
             cur = {"caps": [], "raw": "", "n": 0}
         cur["caps"] += r["ids"]
         cur["raw"] = (cur["raw"] + " " + r["text"]).strip()
         cur["n"] += 1
-        if is_end(r["text"]) or cur["n"] >= MAX_UNITS or len(cur["raw"]) >= MAX_CHARS:
+        if r["verse"] or is_end(r["text"]) or cur["n"] >= MAX_UNITS or len(cur["raw"]) >= MAX_CHARS:
             out.append(cur)
             cur = None
     if cur:
