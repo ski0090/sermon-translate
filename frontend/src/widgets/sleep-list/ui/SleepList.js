@@ -1,6 +1,7 @@
 // 음성 영상 목록 카드: 고른 상태(filter)의 영상마다 상태, 진행 막대, 만들기·멈추기, 재생(줄 아래에 영상)·내려받기, 유튜브.
 // 목록을 새로 받아도 재생 중인 영상은 끊기지 않는다(같은 줄을 다시 그리기만 한다)
 import { computed, ref } from "vue";
+import { VideoPlayer } from "@/shared/ui/index.js";
 import {
   svStage,
   svBusy,
@@ -12,7 +13,7 @@ import { RenderButton } from "@/features/sleep-render/index.js";
 import { SleepYoutubeCell } from "@/features/sleep-upload/index.js";
 
 export default {
-  components: { RenderButton, SleepYoutubeCell },
+  components: { RenderButton, SleepYoutubeCell, VideoPlayer },
   props: ["d", "filter"],
   emits: ["changed"],
   setup(props) {
@@ -49,7 +50,7 @@ export default {
           <template v-if="x.has_file"><button class="small" @click="open=open===x.dir?null:x.dir">{{open===x.dir?"닫기":"▶ 재생"}}</button><a :href="P(x,'/video?dl=1')" download>내려받기</a></template>
           <SleepYoutubeCell :x="x" :yt="d.yt" @changed="$emit('changed')"/>
         </div>
-        <div v-if="open===x.dir&&x.has_file" style="flex-basis:100%"><video controls preload="metadata" :src="P(x,'/video?v='+Math.round(x.rendered||0))"></video></div>
+        <div v-if="open===x.dir&&x.has_file" style="flex-basis:100%"><VideoPlayer preload="metadata" :src="P(x,'/video?v='+Math.round(x.rendered||0))" /></div>
       </li>
       <li v-if="!items.length" class="muted">해당하는 영상이 없습니다.</li>
     </ul></div>`,

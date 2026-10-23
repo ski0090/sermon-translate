@@ -8,10 +8,7 @@
   cursor: default;
   flex-wrap: wrap;
 }
-.sleepv video {
-  width: 100%;
+.sleepv .player {
   max-width: 640px;
   margin-top: 8px;
-  border-radius: 8px;
-  background: #000;
 }
